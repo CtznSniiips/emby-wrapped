@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import { onMount } from "svelte";
 	import type { MusicStats } from "$lib/server/stats";
 	import ShareButton from "../ui/ShareButton.svelte";
@@ -47,7 +48,7 @@
 					<div class="artist-icon">
 						{#if topArtist.imageUrl && !imageErrors.has('top-artist')}
 							<img 
-								src={`/api/proxy-image?url=${encodeURIComponent(topArtist.imageUrl)}`} 
+								src={imageSrc(topArtist.imageUrl)} 
 								alt={topArtist.name} 
 								on:error={() => handleImageError('top-artist')}
 							/>
@@ -73,7 +74,7 @@
                                     <div class="item-thumb">
                                         {#if artist.imageUrl && !imageErrors.has(`artist-${i}`)}
                                             <img 
-                                                src={`/api/proxy-image?url=${encodeURIComponent(artist.imageUrl)}`} 
+                                                src={imageSrc(artist.imageUrl)} 
                                                 alt={artist.name} 
                                                 on:error={() => handleImageError(`artist-${i}`)}
                                             />
@@ -101,7 +102,7 @@
                                     <div class="item-thumb track">
                                         {#if track.imageUrl && !imageErrors.has(`track-${i}`)}
                                             <img 
-                                                src={`/api/proxy-image?url=${encodeURIComponent(track.imageUrl)}`} 
+                                                src={imageSrc(track.imageUrl)} 
                                                 alt={track.name} 
                                                 on:error={() => handleImageError(`track-${i}`)}
                                             />

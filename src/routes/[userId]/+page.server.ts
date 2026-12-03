@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { emby } from '$lib/server/emby';
 import { getAuthSession } from '$lib/server/auth';
 import { getRequestedPeriod } from '$lib/server/period';
-import { parseTimeRange, timeRangeToString, getAvailableTimeRanges } from '$lib/server/stats';
+import { parseRequestedTimeRange, timeRangeToString, getAvailableTimeRanges } from '$lib/server/stats';
 import { getOrComputeUserStats } from '$lib/server/userStatsCache';
 import type { PageServerLoad } from './$types';
 
@@ -38,7 +38,8 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
     const now = new Date();
     const defaultTimeRange = String(now.getFullYear() - 1);
     const timeRangeParam = periodParam || defaultTimeRange;
-    const timeRange = parseTimeRange(timeRangeParam);
+    const timeRange = parseRequestedTimeRange(timeRangeParam);
+    if (!timeRange) throw error(400, 'Invalid period');
     const timeRangeStr = timeRangeToString(timeRange);
 
     try {
@@ -57,13 +58,8 @@ export const load: PageServerLoad = async ({ params, url, cookies }) => {
 
         const stats = await getOrComputeUserStats(user.Id, user.Name, timeRangeStr);
 
-        const rawUserImageUrl = user.PrimaryImageTag
+        const userImageUrl = user.PrimaryImageTag
             ? emby.getUserImageUrl(user.Id)
-            : null;
-
-        // Proxy the image to avoid Local Network Access browser restrictions
-        const userImageUrl = rawUserImageUrl
-            ? `/api/proxy-image?url=${encodeURIComponent(rawUserImageUrl)}`
             : null;
 
         // Get available time range options

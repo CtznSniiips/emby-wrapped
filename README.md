@@ -128,7 +128,7 @@ docker-compose pull && docker-compose up -d
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 26
 - npm or pnpm
 
 ### Setup
@@ -186,6 +186,8 @@ npm run preview
 | `ANALYTICS_SCRIPT` | Analytics script tag (e.g., Umami, Plausible) to inject into page head | No |
 | `FILTER_USER_ID` | Emby User ID to use for library filtering (useful for hiding NSFW content) | No |
 | `CACHE_TTL` | Cache duration in seconds for statistics (default: 86400) | No |
+| `ADDRESS_HEADER` | Behind a reverse proxy: header carrying the client address (e.g. `X-Forwarded-For`), so login throttling is per visitor. Only set it if all traffic goes through the proxy. | No |
+| `XFF_DEPTH` | Number of trusted proxies when `ADDRESS_HEADER` is `X-Forwarded-For` (default: `1`). | No |
 | `PORT` | Server port used by the app/container (default: `3003`). | No |
 | `STATS_CACHE_DIR` | Directory for the per-user stats cache. Point this at a mounted volume to survive restarts (default: `/tmp/stats-cache` in production, `.cache/stats` in dev — both wiped on restart). | No |
 | `CACHE_WARMUP_ENABLED` | Pre-generate the server-wide and per-user caches for every completed year/month at startup instead of computing lazily (default: `true`). | No |
@@ -246,7 +248,11 @@ Add `?YYYY` or `?MM-YYYY` to your url to pre-select the time period where `MM` i
 ## Security Considerations
 
 - API keys are stored server-side only and never exposed to the client
-- All Emby API requests are proxied through the server
+- All Emby API requests are proxied through the server. Browsers receive only item, user and artist references; the image proxy builds the Emby request itself and accepts external images from `image.tmdb.org` only
+- Sessions last 7 days and end within about 5 minutes of the Emby account being disabled or deleted (while Emby is reachable)
+- Failed logins are limited per address and username. Behind a reverse proxy, set `ADDRESS_HEADER`
+- Emby API keys have full administrator access. If you ran a version older than this fix, revoke the old key and create a new one
+- Set `EMBY_URL` to the server's final address: image requests do not follow redirects (for example HTTP to HTTPS)
 - No user data is stored - stats are fetched fresh each time
 - CORS is handled server-side
 

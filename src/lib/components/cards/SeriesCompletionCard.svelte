@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import type { SeriesCompletionStat } from "$lib/server/stats";
 	import ShareButton from "$lib/components/ui/ShareButton.svelte";
 
@@ -30,7 +31,7 @@
 	}
 
 	function getImageUrl(imageUrl: string): string {
-		return `/api/proxy-image?url=${encodeURIComponent(imageUrl)}`;
+		return imageSrc(imageUrl);
 	}
 </script>
 

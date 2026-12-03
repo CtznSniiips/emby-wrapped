@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { getTracearrUserPlaybackActivity } from './tracearr';
+import { embyImagePath } from '$lib/utils/imageUrl';
 
 export interface EmbyUser {
     Id: string;
@@ -260,12 +261,18 @@ class EmbyClient {
             User?: EmbyUser;
         }
 
-        const response = await this.post<AuthResponse>('/Users/AuthenticateByName', {
-            Username: username,
-            Pw: password
-        });
+        try {
+            const response = await this.post<AuthResponse>('/Users/AuthenticateByName', {
+                Username: username,
+                Pw: password
+            });
 
-        return response.User || null;
+            return response.User || null;
+        } catch (e) {
+            // Wrong password or disabled account, as opposed to Emby being down
+            if (e instanceof Error && /^Emby API error: (401|403) /.test(e.message)) return null;
+            throw e;
+        }
     }
 
     /**
@@ -398,8 +405,8 @@ class EmbyClient {
      *
      * This is *not* a substitute for `getItems()`: a user-scoped query answers
      * "may this user see it", this one answers "does it exist". That distinction
-     * matters for artwork, because `getImageUrl()` builds a server-level URL
-     * (`/Items/{id}/Images/Primary?api_key=...`) that renders no matter which
+     * matters for artwork, because the image proxy fetches posters at server
+     * level (`/Items/{id}/Images/Primary`), so they render no matter which
      * user is asking. Gating art on a user-scoped lookup therefore threw away
      * perfectly good posters for anything the lookup user cannot browse — a
      * hidden library, an adult folder, another user's collection — even though
@@ -514,17 +521,24 @@ class EmbyClient {
     }
 
     /**
-     * Get image URL for an item
+     * Browser-safe image path for an item (served by /api/proxy-image)
      */
     getImageUrl(itemId: string, imageType: 'Primary' | 'Backdrop' = 'Primary', maxWidth: number = 400): string {
-        return `${this.baseUrl}/Items/${itemId}/Images/${imageType}?maxWidth=${maxWidth}&api_key=${this.apiKey}`;
+        return embyImagePath(imageType === 'Backdrop' ? 'backdrop' : 'item', itemId, maxWidth);
     }
 
     /**
-     * Get logo URL for a Live TV channel using its real channel item ID
+     * Browser-safe image path for an artist looked up by name
+     */
+    getArtistImageUrl(name: string, maxWidth: number = 400): string {
+        return embyImagePath('artist', name, maxWidth);
+    }
+
+    /**
+     * Browser-safe logo path for a Live TV channel using its real channel item ID
      */
     getLiveTvChannelLogoUrl(channelId: string, maxWidth: number = 400): string {
-        return `${this.baseUrl}/Items/${channelId}/Images/Primary?maxWidth=${maxWidth}&api_key=${this.apiKey}`;
+        return embyImagePath('item', channelId, maxWidth);
     }
 
     /**
@@ -556,24 +570,22 @@ class EmbyClient {
     }
 
     /**
-     * Get API base URL
+     * Fetch an image from Emby. Server-side only: the key travels in a header,
+     * and redirects are refused so it cannot be forwarded to another host.
      */
-    getApiBaseUrl(): string {
-        return this.baseUrl;
+    fetchImage(path: string, maxWidth: number): Promise<Response> {
+        return fetch(`${this.baseUrl}${path}?maxWidth=${maxWidth}`, {
+            headers: { 'X-Emby-Token': this.apiKey },
+            redirect: 'error',
+            signal: AbortSignal.timeout(15_000)
+        });
     }
 
     /**
-     * Get API key
-     */
-    getApiKey(): string {
-        return this.apiKey;
-    }
-
-    /**
-     * Get user profile image URL
+     * Browser-safe user profile image path
      */
     getUserImageUrl(userId: string, maxWidth: number = 200): string {
-        return `${this.baseUrl}/Users/${userId}/Images/Primary?maxWidth=${maxWidth}&api_key=${this.apiKey}`;
+        return embyImagePath('user', userId, maxWidth);
     }
 
     /**

@@ -164,38 +164,3 @@ export const tmdb = new TMDBClient();
 // avoid re-hitting the TMDB API on every server-stats refresh.
 const posterCache = new Map<string, { url: string | null; time: number }>();
 const POSTER_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
-
-// Cache for TMDB lookups to avoid repeated API calls
-const imageCache = new Map<string, string | null>();
-
-/**
- * Get the best available image URL with TMDB fallback
- */
-export async function getBestImageUrl(
-    embyImageUrl: string,
-    name: string,
-    type: 'show' | 'movie'
-): Promise<string> {
-    // Try Emby image first by making a HEAD request
-    try {
-        const response = await fetch(embyImageUrl, { method: 'HEAD' });
-        if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
-            return embyImageUrl;
-        }
-    } catch {
-        // Emby image failed, try TMDB
-    }
-
-    // Check cache
-    const cacheKey = `${type}:${name}`;
-    if (imageCache.has(cacheKey)) {
-        const cached = imageCache.get(cacheKey);
-        return cached || embyImageUrl;
-    }
-
-    // Try TMDB fallback
-    const tmdbUrl = await tmdb.findPosterUrl(name, type === 'show' ? 'tv' : 'movie');
-    imageCache.set(cacheKey, tmdbUrl);
-
-    return tmdbUrl || embyImageUrl;
-}

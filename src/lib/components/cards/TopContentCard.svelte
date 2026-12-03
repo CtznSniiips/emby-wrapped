@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import { onMount } from "svelte";
 	import { UNICODE } from "$lib/utils/format";
 	import type { TopItem } from "$lib/server/stats";
@@ -37,11 +38,7 @@
 
 	$: hours = Math.round(topItem.minutes / 60);
 	$: label = type === "show" ? "Show" : "Movie";
-	function proxyUrl(url: string): string {
-		return `/api/proxy-image?url=${encodeURIComponent(url)}`;
-	}
-
-	$: currentImageUrl = proxyUrl(
+	$: currentImageUrl = imageSrc(
 		primaryImageError && topItem.tmdbImageUrl
 			? topItem.tmdbImageUrl
 			: topItem.imageUrl

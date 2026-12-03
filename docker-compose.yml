@@ -23,6 +23,9 @@ services:
       - CACHE_WARMUP_CONCURRENCY=${CACHE_WARMUP_CONCURRENCY:-1}
       - CACHE_WARMUP_DELAY_MS=${CACHE_WARMUP_DELAY_MS:-1000}
       - CACHE_REFRESH_INTERVAL_MINUTES=${CACHE_REFRESH_INTERVAL_MINUTES:-15}
+      # Behind a reverse proxy, uncomment so login limits apply per visitor
+      # - ADDRESS_HEADER=X-Forwarded-For
+      # - XFF_DEPTH=1
     volumes:
       # Mount custom music files (optional)
       - ./music:/app/static/music:ro

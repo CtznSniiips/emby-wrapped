@@ -59,7 +59,9 @@ interface CachedStats {
 }
 
 function cachePath(userId: string, timeRange: string): string {
-    return join(STATS_CACHE_DIR, `${userId}_${timeRange}.json`);
+    // v2: entries written before this embedded the Emby API key in image URLs
+    // and must never be served again.
+    return join(STATS_CACHE_DIR, `${userId}_${timeRange}.v2.json`);
 }
 
 function getCachedStats(userId: string, timeRange: string): UserStats | null {

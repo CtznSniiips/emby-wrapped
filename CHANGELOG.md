@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.10.0] - 2026-12-03
 
 ### Security
 - Fixed: image URLs sent to the browser contained the Emby API key. **Revoke your existing key and create a new one after upgrading.**

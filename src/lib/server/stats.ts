@@ -15,6 +15,7 @@ import {
 // (serverStatsCache.ts, cacheWarmup.ts, route files, etc.) that import
 // these from './stats' rather than './timeRange' directly.
 export type { TimeRange };
+export { parseRequestedTimeRange } from './timeRange';
 export { parseTimeRange, formatTimeRangeLabel, timeRangeToString, matchesTimeRange, getAvailableTimeRanges, calculateLookbackDays };
 
 export interface TopItem {
@@ -1023,13 +1024,13 @@ export async function aggregateUserStats(userId: string, username: string, timeR
                 imageUrl = emby.getImageUrl(trackDetail.ArtistIds[0], 'Primary', 400);
             } else {
                 // Try fetching by Artist Name as fallback (common in some Emby clients)
-                imageUrl = `${emby.getApiBaseUrl()}/Artists/${encodeURIComponent(name)}/Images/Primary?maxWidth=400&api_key=${emby.getApiKey()}`;
+                imageUrl = emby.getArtistImageUrl(name, 400);
             }
             return { 
                 name, 
                 minutes: Math.round(stats.minutes), 
                 count: stats.count,
-                imageUrl: imageUrl ? imageUrl.replace('maxWidth=200', 'maxWidth=400') : ''
+                imageUrl
             };
         });
 
@@ -1195,14 +1196,14 @@ export async function aggregateMusicStats(userId: string, username: string, time
             imageUrl = emby.getImageUrl(trackDetail.ArtistIds[0], 'Primary', 400);
         } else {
             // Try fetching by Artist Name as fallback
-            imageUrl = `${emby.getApiBaseUrl()}/Artists/${encodeURIComponent(name)}/Images/Primary?maxWidth=400&api_key=${emby.getApiKey()}`;
+            imageUrl = emby.getArtistImageUrl(name, 400);
         }
         return {
             name,
             minutes: Math.round(stats.minutes),
             count: stats.count,
             percentage: Math.round((stats.minutes / totalArtistMinutes) * 100),
-            imageUrl: imageUrl ? imageUrl.replace('maxWidth=200', 'maxWidth=400') : ''
+            imageUrl
         };
     });
 

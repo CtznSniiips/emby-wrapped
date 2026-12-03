@@ -416,6 +416,7 @@ async function gatherActivityForMonths(
 // above means recomputing it is cheap since only the current month needs
 // a fresh fetch.
 const cachedStatsMap = new Map<string, { stats: ServerStats; time: number }>();
+const pendingStats = new Map<string, Promise<ServerStats>>();
 const CURRENT_PERIOD_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 /** Whether the given time range is still "in progress" (needs periodic re-fetching). */
@@ -738,7 +739,7 @@ async function computeServerStats(periodParam: string): Promise<ServerStats> {
             if (trackDetail?.ArtistIds?.[0]) {
                 imageUrl = emby.getImageUrl(trackDetail.ArtistIds[0], 'Primary', 400);
             } else {
-                imageUrl = `${emby.getApiBaseUrl()}/Artists/${encodeURIComponent(name)}/Images/Primary?maxWidth=400&api_key=${emby.getApiKey()}`;
+                imageUrl = emby.getArtistImageUrl(name, 400);
             }
             return {
                 name,
@@ -794,7 +795,16 @@ export async function getOrComputeServerStats(periodParam: string, forceRefresh 
         return cached.stats;
     }
 
-    const stats = await computeServerStats(periodParam);
-    cachedStatsMap.set(cacheKey, { stats, time: Date.now() });
-    return stats;
+    // Requests that arrive while a period is being computed share the result
+    let pending = pendingStats.get(cacheKey);
+    if (!pending) {
+        pending = computeServerStats(periodParam)
+            .then((stats) => {
+                cachedStatsMap.set(cacheKey, { stats, time: Date.now() });
+                return stats;
+            })
+            .finally(() => pendingStats.delete(cacheKey));
+        pendingStats.set(cacheKey, pending);
+    }
+    return pending;
 }

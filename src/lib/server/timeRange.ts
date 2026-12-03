@@ -33,6 +33,22 @@ export function parseTimeRange(value: string): TimeRange {
     return { type: 'year', year: Number(value) };
 }
 
+const EARLIEST_YEAR = 2000;
+
+/**
+ * Strict form of parseTimeRange for values that come from a request. Returns
+ * null for anything malformed or out of range, which keeps the number of
+ * distinct periods (and so of cache entries) small.
+ */
+export function parseRequestedTimeRange(value: string): TimeRange | null {
+    if (!/^(\d{4}|\d{1,2}-\d{4}|\d{4}-\d{1,2})$/.test(value)) return null;
+
+    const range = parseTimeRange(value);
+    if (range.year < EARLIEST_YEAR || range.year > new Date().getFullYear()) return null;
+    if (range.type === 'month' && (!range.month || range.month > 12)) return null;
+    return range;
+}
+
 export function formatTimeRangeLabel(range: TimeRange): string {
     if (range.type === 'month' && range.month) {
         return `${range.month}-${range.year}`;

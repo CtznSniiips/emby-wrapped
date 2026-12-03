@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import { onMount } from "svelte";
 	import AnimatedNumber from "$lib/components/ui/AnimatedNumber.svelte";
 	import { UNICODE, formatDuration } from "$lib/utils/format";
@@ -79,9 +80,7 @@
 		{#each collageItems as item, i}
 			<div class="collage-item" style="animation-delay: {i * 100}ms">
 				<img
-					src="/api/proxy-image?url={encodeURIComponent(
-						item.imageUrl,
-					)}"
+					src={imageSrc(item.imageUrl)}
 					alt=""
 				/>
 			</div>

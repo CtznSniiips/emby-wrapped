@@ -1,8 +1,11 @@
-import { json } from '@sveltejs/kit';
+import { json, type RequestHandler } from '@sveltejs/kit';
+import { getAuthSession } from '$lib/server/auth';
 import fs from 'fs';
 import path from 'path';
 
-export async function GET() {
+export const GET: RequestHandler = async ({ cookies }) => {
+    if (!getAuthSession(cookies)) return json({ tracks: [] }, { status: 401 });
+
     const musicDir = path.join(process.cwd(), 'static', 'music');
 
     try {
@@ -20,4 +23,4 @@ export async function GET() {
         console.error('Error reading music directory:', error);
         return json({ tracks: [] });
     }
-}
+};

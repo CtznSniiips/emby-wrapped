@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Security
+- Fixed: image URLs sent to the browser contained the Emby API key. **Revoke your existing key and create a new one after upgrading.**
+- Fixed: the image proxy could be used by any logged-in user to request other ports and paths on the Emby host.
+- Previously cached per-user stats are ignored and rebuilt. Delete the stats cache volume to remove the old files.
+- `EMBY_URL` must not redirect, or images will not load.
+- Login throttling counts only failed attempts, per address and username. New optional `ADDRESS_HEADER` / `XFF_DEPTH` settings for reverse proxies.
+- Sessions last 7 days (was 30) and end when the Emby account is disabled or deleted.
+- Invalid or out-of-range `period` values are rejected; concurrent stats requests are shared; the image cache is capped.
+- Music routes require login.
+- Upgraded to Svelte 5 (components still use Svelte 4 syntax), SvelteKit 2.70 and Vite 6 to pick up security fixes; removed unused `motion`, `node-vibrant` and `sql.js`.
+- Docker image and development prerequisite moved from Node 20 to Node 26.
+
 ## [2.9.0] - 2026-10-16
 
 ### Fixed

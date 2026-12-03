@@ -1,9 +1,12 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { getAuthSession } from '$lib/server/auth';
 import fs from 'fs';
 import path from 'path';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, cookies }) => {
+    if (!getAuthSession(cookies)) throw error(401, 'Unauthorized');
+
     const filename = params.filename;
 
     // Security: only allow alphanumeric, spaces, parentheses, dashes, and .mp3 extension
@@ -34,7 +37,7 @@ export const GET: RequestHandler = async ({ params }) => {
             headers: {
                 'Content-Type': 'audio/mpeg',
                 'Content-Length': buffer.length.toString(),
-                'Cache-Control': 'public, max-age=31536000, immutable',
+                'Cache-Control': 'private, max-age=86400',
                 'Accept-Ranges': 'bytes'
             }
         });

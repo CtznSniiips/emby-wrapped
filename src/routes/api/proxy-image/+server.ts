@@ -1,37 +1,70 @@
 import type { RequestHandler } from './$types';
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { env } from '$env/dynamic/private';
 import { getAuthSession } from '$lib/server/auth';
+import { emby, isEmbyItemId } from '$lib/server/emby';
 
 // Use /tmp for cache to work with read-only filesystem in Docker
 const CACHE_DIR = process.env.NODE_ENV === 'production' ? '/tmp/image-cache' : '.cache/images';
 
-// Allowed domains for image proxying (security)
-const ALLOWED_DOMAINS = [
-    'image.tmdb.org',
-    'www.themoviedb.org',
-    // Emby server domain will be added dynamically
-];
+// Raster formats only: SVG or HTML served from this origin could run script.
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+// Once the disk cache reaches this, new images are served but not stored
+// (in Docker it lives on a tmpfs, so it counts against memory)
+const MAX_CACHE_BYTES = 256 * 1024 * 1024;
+// The only sizes the app asks for; anything else would just multiply cache entries.
+const WIDTHS = new Set([200, 400]);
 
-function isAllowedUrl(urlString: string): boolean {
-    try {
-        const url = new URL(urlString);
-        const hostname = url.hostname.toLowerCase();
+interface ImageRequest {
+    key: string;
+    load: () => Promise<Response>;
+}
 
-        if (ALLOWED_DOMAINS.some(d => hostname === d || hostname.endsWith('.' + d))) return true;
+/**
+ * Turn the query into one of the few requests this proxy is willing to make.
+ * The caller never chooses an Emby host, port or path.
+ */
+function parseImageRequest(params: URLSearchParams): ImageRequest | null {
+    const external = params.get('url');
+    if (external !== null) return parseTmdbRequest(external);
 
-        const embyUrl = env.EMBY_URL || env.EMBY_SERVER_URL;
-        if (embyUrl) {
-            const embyHost = new URL(embyUrl).hostname.toLowerCase();
-            if (hostname === embyHost) return true;
-        }
+    const kind = params.get('kind');
+    const id = params.get('id') ?? '';
+    const width = Number(params.get('w'));
+    if (!WIDTHS.has(width)) return null;
 
-        return false; // Remove the entire LAN block
-    } catch {
-        return false;
+    let path: string;
+    if ((kind === 'item' || kind === 'backdrop') && isEmbyItemId(id)) {
+        path = `/Items/${id}/Images/${kind === 'item' ? 'Primary' : 'Backdrop'}`;
+    } else if (kind === 'user' && isEmbyItemId(id)) {
+        path = `/Users/${id}/Images/Primary`;
+    } else if (kind === 'artist' && id.length > 0 && id.length <= 200 && id !== '.' && id !== '..') {
+        // encodeURIComponent keeps the name inside a single path segment
+        path = `/Artists/${encodeURIComponent(id)}/Images/Primary`;
+    } else {
+        return null;
     }
+
+    return { key: `emby:${path}:${width}`, load: () => emby.fetchImage(path, width) };
+}
+
+function parseTmdbRequest(value: string): ImageRequest | null {
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        return null;
+    }
+    // origin covers scheme, host and port
+    if (url.origin !== 'https://image.tmdb.org' || !url.pathname.startsWith('/t/p/')) return null;
+
+    const target = `${url.origin}${url.pathname}`;
+    return {
+        key: target,
+        load: () => fetch(target, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+    };
 }
 
 // Ensure cache directory exists
@@ -43,80 +76,76 @@ try {
     console.warn('Could not create image cache directory:', e);
 }
 
-function getCacheKey(url: string): string {
-    return createHash('md5').update(url).digest('hex');
+let cacheBytes = 0;
+try {
+    for (const file of readdirSync(CACHE_DIR)) cacheBytes += statSync(join(CACHE_DIR, file)).size;
+} catch {
+    // No cache directory: nothing to count
 }
 
-function getCachePath(key: string): string {
-    return join(CACHE_DIR, key);
+function imageResponse(body: Buffer, contentType: string, cache: 'HIT' | 'MISS'): Response {
+    return new Response(new Uint8Array(body), {
+        status: 200,
+        headers: {
+            'Content-Type': contentType,
+            // private: these require a login, so shared caches must not keep them
+            'Cache-Control': 'private, max-age=86400',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Cache': cache
+        }
+    });
 }
 
-export const GET: RequestHandler = async ({ url, cookies, fetch }) => {  // add cookies
-    const session = getAuthSession(cookies);
-    if (!session) return new Response('Unauthorized', { status: 401 });
-    const imageUrl = url.searchParams.get('url');
+export const GET: RequestHandler = async ({ url, cookies }) => {
+    if (!getAuthSession(cookies)) return new Response('Unauthorized', { status: 401 });
 
-    if (!imageUrl) {
-        return new Response('Missing url parameter', { status: 400 });
-    }
+    const image = parseImageRequest(url.searchParams);
+    if (!image) return new Response('Invalid image request', { status: 400 });
 
-    // Security: validate URL is from allowed domain
-    if (!isAllowedUrl(imageUrl)) {
-        return new Response('Forbidden: URL not in allowed domains', { status: 403 });
-    }
-
-    const cacheKey = getCacheKey(imageUrl);
-    const cachePath = getCachePath(cacheKey);
+    const cachePath = join(CACHE_DIR, createHash('sha256').update(image.key).digest('hex'));
     const metaPath = cachePath + '.meta';
 
     // Check disk cache first
     if (existsSync(cachePath) && existsSync(metaPath)) {
         try {
-            const imageBuffer = readFileSync(cachePath);
-            const meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
-
-            return new Response(imageBuffer, {
-                status: 200,
-                headers: {
-                    'Content-Type': meta.contentType || 'image/jpeg',
-                    'Cache-Control': 'public, max-age=31536000, immutable',
-                    'Access-Control-Allow-Origin': '*',
-                    'X-Cache': 'HIT'
-                }
-            });
-        } catch (e) {
+            const { contentType } = JSON.parse(readFileSync(metaPath, 'utf-8'));
+            if (IMAGE_TYPES.has(contentType)) {
+                return imageResponse(readFileSync(cachePath), contentType, 'HIT');
+            }
+        } catch {
             // Cache read failed, fall through to fetch
         }
     }
 
     try {
-        const response = await fetch(imageUrl);
+        const response = await image.load();
+        if (!response.ok) return new Response('Failed to fetch image', { status: 404 });
 
-        if (!response.ok) {
-            return new Response('Failed to fetch image', { status: response.status });
+        const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        if (!IMAGE_TYPES.has(contentType)) {
+            return new Response('Not an image', { status: 415 });
         }
 
-        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        if (Number(response.headers.get('content-length') ?? 0) > MAX_IMAGE_BYTES) {
+            return new Response('Image too large', { status: 413 });
+        }
         const buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.length > MAX_IMAGE_BYTES) return new Response('Image too large', { status: 413 });
 
         // Write to disk cache
         try {
-            writeFileSync(cachePath, buffer);
-            writeFileSync(metaPath, JSON.stringify({ contentType, url: imageUrl }));
+            if (cacheBytes + buffer.length <= MAX_CACHE_BYTES) {
+                writeFileSync(cachePath, buffer);
+                writeFileSync(metaPath, JSON.stringify({ contentType }));
+                cacheBytes += buffer.length;
+            }
         } catch (e) {
             console.error('Failed to write to cache:', e);
         }
 
-        return new Response(buffer, {
-            status: 200,
-            headers: {
-                'Content-Type': contentType,
-                'Cache-Control': 'public, max-age=31536000, immutable',
-                'Access-Control-Allow-Origin': '*',
-                'X-Cache': 'MISS'
-            }
-        });
+        return imageResponse(buffer, contentType, 'MISS');
     } catch (e) {
-        return new Response('Failed to fetch image', { status: 500 });
+        console.warn(`Image fetch failed for ${image.key}:`, e);
+        return new Response('Failed to fetch image', { status: 502 });
     }
 };

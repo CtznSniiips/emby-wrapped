@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import { onMount } from "svelte";
 	import { UNICODE, formatDuration } from "$lib/utils/format";
 	import ShareButton from "../ui/ShareButton.svelte";
@@ -94,7 +95,7 @@
 		if (!source) return null;
 
 		// Use our local proxy to cache the image and fix CORS
-		return `/api/proxy-image?url=${encodeURIComponent(source)}`;
+		return imageSrc(source);
 	}
 
 	function handleImageError(item: TopItem) {

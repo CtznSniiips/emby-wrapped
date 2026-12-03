@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { imageSrc } from '$lib/utils/imageUrl';
 	import { onMount } from "svelte";
 	import { UNICODE } from "$lib/utils/format";
 	import ShareButton from "../ui/ShareButton.svelte";
@@ -35,7 +36,7 @@
 
 	function getLogoUrl(ch: LiveTvChannelStat): string {
 		if (!ch.logoUrl) return '';
-		return `/api/proxy-image?url=${encodeURIComponent(ch.logoUrl)}`;
+		return imageSrc(ch.logoUrl);
 	}
 
 	function getGradient(name: string): string {
